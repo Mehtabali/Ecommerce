@@ -1,0 +1,27 @@
+services:
+  catalogdb:
+   container_name: catalogdb
+   restart: always
+   ports:
+    - "27017:27017"
+   volumes:
+    - mongo_data:/data/db
+   healthcheck:
+    test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+  catalog.api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - "DatabaseSettings__ConnectionString=mongodb://catalogdb:27017" 
+      - "DatabaseSettings__DatabaseName=CatalogDb"
+      - "DatabaseSettings__CollectionName=Products"
+      - "DatabaseSettings__BrandsCollection=Brands"
+      - "DatabaseSettings__TypesCollection=Types"
+    
+    depends_on:
+      catalogdb:
+       condition: service_healthy
+    ports:
+      - "8082:80"

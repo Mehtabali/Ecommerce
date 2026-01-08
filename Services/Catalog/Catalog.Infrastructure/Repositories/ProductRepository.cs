@@ -1,5 +1,7 @@
-﻿using Catalog.Core.Entities;
+﻿using Amazon.Util.Internal;
+using Catalog.Core.Entities;
 using Catalog.Core.Repositories;
+using Catalog.Core.Specs;
 using Catalog.Infrastructure.Data;
 using MongoDB.Driver;
 
@@ -13,9 +15,59 @@ namespace Catalog.Infrastructure.Repositories
         {
            return await _context.Products.Find(p => p.Id == id).FirstOrDefaultAsync();
         }
-        async Task<IEnumerable<Product>> IProductRepository.GetProducts()
+        async Task<Pagination<Product>> IProductRepository.GetProducts(CatalogSpecParams catalogSpecParams)
         {
-           return await _context.Products.Find(x => true).ToListAsync();
+            var builder = Builders<Product>.Filter;
+            var filter = builder.Empty;
+            if (!string.IsNullOrEmpty(catalogSpecParams.Search))
+            {
+                filter = filter & builder.Where(p => p.Name.ToLower().Contains(catalogSpecParams.Search.ToLower()));
+            }
+            if (!string.IsNullOrEmpty(catalogSpecParams.BrandId))
+            {
+                filter &= builder.Eq(p => p.Brands.Id, catalogSpecParams.BrandId);
+            }
+            if (!string.IsNullOrEmpty(catalogSpecParams.TypeId))
+            {
+                filter &= builder.Eq(p => p.Types.Id, catalogSpecParams.TypeId);
+            }
+            var totalItems = await _context.Products.CountDocumentsAsync(filter);
+            var data = await _context.Products
+                .Find(filter)
+                .Skip((catalogSpecParams.PageIndex - 1) *catalogSpecParams.PageSize)
+                .Limit(catalogSpecParams.PageSize)
+                .ToListAsync();
+
+            return new Pagination<Product>(
+                catalogSpecParams.PageIndex,
+                catalogSpecParams.PageSize,
+                (int)totalItems,
+                data);
+        }
+        private async Task<IReadOnlyList<Product>> DataFilter(CatalogSpecParams catalogSpecParams, FilterDefinition<Product> filter)
+        {
+            var sortDefn = Builders<Product>.Sort.Ascending("Name");
+            if (string.IsNullOrEmpty(catalogSpecParams.Sort))
+            {
+                switch (catalogSpecParams.Sort)
+                {
+                    case "priceAsc":
+                        sortDefn = Builders<Product>.Sort.Ascending(p => p.Price);
+                        break;
+                    case "priceDesc":
+                        sortDefn = Builders<Product>.Sort.Descending(p => p.Price);
+                        break;
+                    default:
+                        sortDefn = Builders<Product>.Sort.Ascending(p => p.Price);
+                        break;
+                }
+            }
+            return await _context.Products
+                .Find(filter)
+                .Sort(sortDefn)
+                .Skip(catalogSpecParams.PageSize * (catalogSpecParams.PageIndex - 1))
+                .Limit(catalogSpecParams.PageSize)
+                .ToListAsync();
         }
         async Task<IEnumerable<Product>> IProductRepository.GetProductsByBrand(string brandName)
         {

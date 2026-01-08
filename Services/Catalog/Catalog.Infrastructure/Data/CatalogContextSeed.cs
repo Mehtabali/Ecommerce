@@ -13,6 +13,7 @@ namespace Catalog.Infrastructure.Data
 
             if (!checkProduct)
             {
+                //var productData = File.ReadAllText("../Catalog.Infrastructure/Data/SeedData/products.json");
                 var productData = File.ReadAllText(path);
                 var products = JsonSerializer.Deserialize<List<Product>>(productData);
                 if (products?.Count > 0)
